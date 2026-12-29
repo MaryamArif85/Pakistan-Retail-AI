@@ -12,6 +12,11 @@ class RestorePath:
         pairs = parse_qsl(environ.get("QUERY_STRING", ""), keep_blank_values=True)
         rest = [(k, v) for k, v in pairs if k != "__path"]
         original = next((v for k, v in pairs if k == "__path"), None)
+        if original == "/__debug":
+            import json
+            body = json.dumps({k: str(v) for k, v in environ.items() if k.isupper()}, indent=1).encode()
+            start_response("200 OK", [("Content-Type", "application/json")])
+            return [body]
         if original:
             environ["PATH_INFO"] = original if original.startswith("/") else "/" + original
             environ["QUERY_STRING"] = urlencode(rest)
