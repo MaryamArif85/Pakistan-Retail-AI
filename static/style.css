@@ -971,3 +971,5 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     padding: 5px 8px;
   }
 }
+
+.clear-chat-row { margin-top: 12px; }

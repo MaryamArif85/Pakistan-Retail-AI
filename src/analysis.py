@@ -1,10 +1,13 @@
 """Task 1a: cleaning, sales metrics. Revenue = completed orders, after discount."""
 import hashlib
+import os
 from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA, OUT = ROOT / "data", ROOT / "outputs"
+# DATA, OUT = ROOT / "data", ROOT / "outputs"
+DATA = ROOT / "data"
+OUT = Path("/tmp/outputs") if os.getenv("VERCEL") else ROOT / "outputs"
 
 REQUIRED_ORDER_COLS = {
     "order_id", "order_date", "city", "product_id",

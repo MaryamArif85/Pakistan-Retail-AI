@@ -60,7 +60,8 @@ SYNTH_SYSTEM_PROMPT = (
     "You are a retail assistant. Answer concisely using ONLY the provided "
     "computed findings and policy excerpts. Never invent numbers, facts, or "
     "citations. Keep every number exact and preserve [file#chunk] citations "
-    "verbatim when referencing policies. Do not cite any ID not in the input."
+    "verbatim when referencing policies. Do not cite any ID not in the input. "
+    "Never use markdown tables or pipe characters. Use short bullet lists instead."
 )
 
 CLASSIFY_SYSTEM_PROMPT = (
@@ -529,6 +530,7 @@ class GroqClient:
         if not res.ok:
             return res
 
+        res.content = res.content.replace("\u3010", "[").replace("\u3011", "]")
         ok_cite, bad = validate_citations(res.content, allowed)
         if not ok_cite:
             fail = self._fail(

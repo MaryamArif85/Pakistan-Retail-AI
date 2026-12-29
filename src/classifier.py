@@ -6,8 +6,12 @@ batch callback can classify unique unmatched texts in a single request.
 """
 import re
 import pandas as pd
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+try:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+except ImportError:  # slim deploy (Vercel): pure-Python TF-IDF, same maths
+    TfidfVectorizer = None
+from .tfidf import TfidfIndex
 
 CATEGORIES = ["Delivery", "Product Defect", "Billing", "Order Fulfillment", "Positive Feedback"]
 
@@ -37,8 +41,11 @@ class ReviewClassifier:
         examples = [(re.sub(r"\\[bw][+*?]?|[^a-z ]", " ", p), cat)
                     for cat, pats in RULES.items() for p in pats]
         self.labels = [c for _, c in examples]
-        self.vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5))
-        self.matrix = self.vec.fit_transform([t for t, _ in examples])
+        texts = [t for t, _ in examples]
+        self.index = TfidfIndex(texts, analyzer="char_wb", ngram_range=(3, 5))
+        if TfidfVectorizer is not None:
+            self.vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5))
+            self.matrix = self.vec.fit_transform(texts)
 
     def classify(self, text):
         """Return (category, method)."""
@@ -50,8 +57,11 @@ class ReviewClassifier:
             return complaints[0], "rule"
         if hits and not re.search(r"\b(not|never|but)\b|n't", low):
             return "Positive Feedback", "rule"
-        sims = cosine_similarity(self.vec.transform([low]), self.matrix)[0]
-        best = sims.argmax()
+        if TfidfVectorizer is not None:
+            sims = list(cosine_similarity(self.vec.transform([low]), self.matrix)[0])
+        else:
+            sims = self.index.similarities(low)
+        best = max(range(len(sims)), key=lambda i: sims[i])
         # Require stronger char-ngram overlap (0.45) so generic words like "product"
         # do not misroute unmatched reviews into Order Fulfillment.
         if sims[best] >= 0.45 and self.labels[best] != "Positive Feedback":

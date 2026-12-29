@@ -2,6 +2,30 @@
 
 Sales analytics, review classification, ChromaDB policy RAG, and a five-agent system for a Pakistan retail dataset (5 cities, PKR, 6 months).
 
+**Live demo:** <!-- TODO: paste Vercel URL --> _coming soon_
+**Repository:** <!-- TODO: paste GitHub repo URL --> _coming soon_
+
+
+## Dataset & Assignment
+
+Built for the **AI Hackathon: Retail Business Intelligence System** (6 hours, team of 3-4, 100 marks). Full brief: [docs/assignment-brief.txt](docs/assignment-brief.txt). All data is synthetic and for educational purposes.
+
+| File | Contents |
+|---|---|
+| `data/orders.csv` | 5,015 sales records including duplicates (order, date, city, product, units, discount, channel, status) |
+| `data/products.csv` | 12 products with category and price in PKR |
+| `data/reviews.csv` | 1,200 unlabeled customer reviews |
+| `data/examples.csv` | 25 labeled examples for category understanding, excluded from final evaluation |
+| `data/Knowledge_Base/` | 6 company documents: Return, Warranty, Delivery, Billing, Order Fulfillment policies + Product Catalog |
+
+Relationships: `orders.product_id = products.product_id`, `reviews.order_id = orders.order_id`. Revenue = Units x Price x (1 - Discount/100), Completed orders only.
+
+| Task | Marks | Where it lives |
+|---|---|---|
+| 1. Data analysis & review classification | 40 | `run_pipeline.py`, `src/analysis.py`, `src/classifier.py`, Dashboard + Reviews tabs |
+| 2. RAG & vector database | 25 | `src/rag.py` (ChromaDB locally, TF-IDF on Vercel), cited chat answers, insufficient-information refusal |
+| 3. Multi-agent system | 35 | `src/agents.py` (Manager, Data Analyst, Classification, Knowledge, Recommendation), agent trace in chat |
+
 ## Quick Start
 
 ```bash
@@ -14,6 +38,30 @@ python -m pytest -q           # Test suite (mocked Groq, 0 API quota used)
 ```
 
 > **First-run ChromaDB download:** ChromaDB uses its local default embedding model (`all-MiniLM-L6-v2` via ONNX). On the first run of `run_pipeline.py`, `app.py`, or `chat.py`, it downloads once (~79 MB) and caches locally — run `python run_pipeline.py` before your demo so it is ready offline. Zero Groq tokens are used for embeddings.
+
+
+## Screenshots
+
+| Dashboard | Visualizations |
+|---|---|
+| ![Dashboard](images/dashboard.png) | ![Charts](images/dashboard-charts.png) |
+
+| Reviews | Policy RAG chat |
+|---|---|
+| ![Reviews](images/reviews.png) | ![Chat RAG](images/chat-rag.png) |
+
+| Refund answer + insufficient-information refusal | Multi-agent recommendation |
+|---|---|
+| ![Refund and refusal](images/chat-refund-no-info.png) | ![Recommendation](images/chat-recommendation.png) |
+
+## Deployment (Vercel)
+
+The Flask app deploys to Vercel as a serverless function (`api/index.py` imports `app.py`, `vercel.json` rewrites all routes to it).
+
+- Install command uses `requirements-vercel.txt` (Flask, pandas, numpy, Groq, dotenv). ChromaDB, scikit-learn, and matplotlib are excluded to fit serverless limits.
+- Without ChromaDB, the Knowledge Agent automatically uses the built-in TF-IDF cosine index (`src/tfidf.py`) over the same 27 policy chunks, with the same citations and refusal guard. The dashboard KPI shows which backend is active.
+- Set `GROQ_API_KEY` in Vercel project environment variables. Without it, the deployed app runs in Offline Mode.
+- Charts are pre-generated PNGs from `run_pipeline.py`, included via `includeFiles` in `vercel.json`.
 
 ## Groq LLM Configuration
 
@@ -33,10 +81,9 @@ python -m pytest -q           # Test suite (mocked Groq, 0 API quota used)
 | Manager | Routes via rules or strict JSON Schema Groq call; manages cache & 2-call cap | `src/agents.py` |
 | Data Analyst | Computes sales KPIs, trends, and city/product/month filters | `src/agents.py` |
 | Classification | Keyword rules + char-ngram TF-IDF fallback; optional single-batch hook | `src/agents.py`, `src/classifier.py` |
-| Knowledge | ChromaDB persistent cosine search, `[file#chunk]` citations, refusal guard | `src/rag.py` |
+| Knowledge | ChromaDB persistent cosine search locally; TF-IDF cosine fallback on Vercel (`src/tfidf.py`); `[file#chunk]` citations, refusal guard | `src/rag.py` |
 | Recommendation | Priority scoring + policy-backed improvement recommendations | `src/agents.py` |
 
-See [EXPLAIN.md](EXPLAIN.md) for a full architecture diagram, design rationale, 38 viva Q&As, and a 3-minute demo script.
 
 ## Verified Results
 
@@ -59,7 +106,7 @@ See [EXPLAIN.md](EXPLAIN.md) for a full architecture diagram, design rationale, 
 
 ## Web UI Features
 - Responsive from **360 px** phones to desktop with zero horizontal scroll and ≥ 44 px touch targets.
-- **Chat**: example chips, Enter to send, loading/typing state, agent trace, expandable citations, token count, copy, retry, AI vs Offline badge.
+- **Chat**: example chips, Enter to send, loading/typing state, agent trace, expandable citations, token count, copy, retry, clear chat, AI vs Offline/Fallback badge.
 - **Dashboard**: KPI cards, review breakdown, priority table, 6 expandable charts.
 - **Reviews**: filter by category, product, and search text; download filtered/full CSV.
 - Light & dark mode toggle, keyboard-accessible tabs, safe DOM rendering (no raw HTML injection).
@@ -113,7 +160,7 @@ Example: **"Analyze customer complaints and recommend improvements based on comp
    - `Recommendation Agent` calculates the priority score (equal weight on normalized revenue, defect rate, and return rate) → **1. Cooler (80.0), 2. Earbuds (64.3), 3. Air Fryer (56.9)**.
    - `Knowledge Agent` searches ChromaDB for policy chunks matching each complaint category.
 5. **Grounded synthesis (only if `GROQ_API_KEY` is set)**:
-   - Sends a short static system prompt, compact findings, and **only the top 3 policy chunks** to `openai/gpt-oss-120b` (`reasoning_effort="low"`, `include_reasoning=False`, `max_completion_tokens=550`).
+   - Sends a short static system prompt, compact findings, and **only the top 3 policy chunks** to `openai/gpt-oss-120b` (`reasoning_effort="low"`, `include_reasoning=False`, `max_completion_tokens=900`).
    - Checks every `[file#chunk]` citation in the reply against the allowed retrieved chunk IDs. If any citation was invented, or if Groq fails in any way, it falls back to the offline Python answer.
 6. **UI display**: shows the answer, **"AI answer"** or **"Offline answer"** badge, agent trace chips, tokens used, and expandable source citations.
 
@@ -144,7 +191,7 @@ Example: **"Analyze customer complaints and recommend improvements based on comp
 - **Local default embeddings (`all-MiniLM-L6-v2` via ONNX)**: Uses **0 Groq tokens**, runs offline after a one-time download, and understands paraphrases (e.g., "ship" vs "deliver") much better than raw TF-IDF.
 - **Refusal threshold (`MIN_SCORE = 0.45` + `MIN_COVERAGE = 0.75`)**: Measured empirically on this KB. All 11 tested answerable questions scored `0.506–0.856` with `1.00` term coverage. Most unanswerable questions scored `<= 0.445`. However, `"What is the shipping cost to Karachi?"` scored **`0.669`** because it shares "Karachi" and "delivery" vocabulary — the **term-coverage guard** caught the unknown word `cost` (`0.67 < 0.75`) and refused correctly.
 - **Groq `openai/gpt-oss-120b`**: Fast inference with native Structured Outputs (`json_schema`, `strict: True`) and configurable `reasoning_effort`.
-- **Low token use**: Free plan limits are **10 RPM, 100 RPD, 8K TPM, 200K TPD**. So we use: max 2 calls/question, 0 calls for cache/price/simple metrics/refusals, `reasoning_effort="low"`, `include_reasoning=False`, tight `max_completion_tokens` (260 routing, 550 synthesis), top 3 chunks only, compact summaries (no raw CSV rows, no chat history), and short static system prompts first.
+- **Low token use**: Free plan limits are **10 RPM, 100 RPD, 8K TPM, 200K TPD**. So we use: max 2 calls/question, 0 calls for cache/price/simple metrics/refusals, `reasoning_effort="low"`, `include_reasoning=False`, tight `max_completion_tokens` (260 routing, 900 synthesis), top 3 chunks only, compact summaries (no raw CSV rows, no chat history), and short static system prompts first.
 - **Error handling**: Every failure mode (missing key, 401, 429 short vs long `retry-after`, daily limit, timeout, network, 5xx with max 2 retries, 400, 404/model unavailable, empty/truncated/invalid JSON, hallucinated citation, missing/malformed CSV, empty store, empty/overlong input) shows a clear user message and falls back gracefully with no stack traces and redacted logs.
 - **No raw HTML injection**: `static/app.js` renders model text using `document.createElement` and `textContent` only (never `innerHTML`), eliminating XSS risk.
 

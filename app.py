@@ -95,7 +95,10 @@ def health():
 
 @app.get("/charts/<path:name>")
 def chart(name):
-    return send_from_directory(A.OUT / "charts", name)
+    folder = A.OUT / "charts"
+    if not (folder / name).exists():
+        folder = A.ROOT / "outputs" / "charts"
+    return send_from_directory(folder, name)
 
 
 @app.post("/ask")
@@ -172,7 +175,7 @@ def dashboard():
         "defect_rates.png": "Defect Complaints per 100 Completed Orders",
     }
     chart_order = list(chart_titles.keys())
-    existing_charts = {p.name for p in (A.OUT / "charts").glob("*.png")}
+    existing_charts = {p.name for d in (A.OUT / "charts", A.ROOT / "outputs" / "charts") for p in d.glob("*.png")}
     charts = [
         {"filename": fn, "title": chart_titles[fn], "url": f"/charts/{fn}"}
         for fn in chart_order
@@ -205,6 +208,7 @@ def dashboard():
             "top_defect_rate": round(float(top_defect_by_count.defects_per_100_orders), 1),
             "total_reviews": int(len(mgr.classification.classified)),
             "kb_chunks": int(mgr.store.count()),
+            "kb_backend": mgr.store.backend,
         },
         categories=ordered_cats,
         priorities=priorities,

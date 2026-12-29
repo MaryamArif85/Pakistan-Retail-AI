@@ -5,11 +5,17 @@ default embedding model (ONNX all-MiniLM-L6-v2). Zero Groq tokens are used
 for embedding. The model downloads once on first run.
 """
 import hashlib
+import os
 from pathlib import Path
 import re
 
-import chromadb
-from chromadb.utils import embedding_functions
+try:
+    import chromadb
+    from chromadb.utils import embedding_functions
+except ImportError:  # slim deploy (Vercel): TF-IDF retrieval, same interface
+    chromadb = None
+    embedding_functions = None
+from .tfidf import TfidfIndex
 
 from .analysis import DATA, OUT
 
@@ -89,6 +95,24 @@ class VectorStore:
         self.db_path = Path(db_path)
         self.folder = Path(folder)
         self.collection_name = collection_name
+        self.backend = "tfidf" if (chromadb is None or os.getenv("VECTOR_BACKEND") == "tfidf") else "chromadb"
+        self.min_score = 0.12 if self.backend == "tfidf" else 0.45
+        self.chunks = []
+        self.index = None
+        if self.backend == "tfidf":
+            self.embedding_fn = embedding_fn
+            self.client = None
+            self.rebuilt = False
+            self.collection = None
+            chunks = chunk_documents(self.folder)
+            self.chunks = chunks
+            self.is_empty = not chunks
+            docs = [f"{c['title']}. {c['text']}" for c in chunks]
+            self.products = [c["text"].split(" (")[0].lower() for c in chunks
+                             if c["source"] == "Product_Catalog.txt" and " (product " in c["text"]]
+            self.vocabulary = {stem(w) for d in docs for w in re.findall(r"[a-z]+", d.lower())}
+            self.index = TfidfIndex(docs, ngram_range=(1, 2)) if docs else None
+            return
         self.db_path.mkdir(parents=True, exist_ok=True)
         self.embedding_fn = embedding_fn or embedding_functions.DefaultEmbeddingFunction()
         self.client = chromadb.PersistentClient(path=str(self.db_path))
@@ -164,9 +188,19 @@ class VectorStore:
         self.is_empty = False
 
     def count(self):
+        if self.backend == "tfidf":
+            return len(self.chunks)
         return self.collection.count() if self.collection is not None else 0
 
     def search(self, query, k=3):
+        if self.backend == "tfidf":
+            if not self.chunks:
+                return []
+            sims = self.index.similarities(expand(query))
+            order = sorted(range(len(sims)), key=lambda i: -sims[i])[:max(1, int(k))]
+            return [{"id": self.chunks[i]["id"], "source": self.chunks[i]["source"],
+                     "title": self.chunks[i]["title"], "text": self.chunks[i]["text"],
+                     "score": round(sims[i], 4), "distance": round(1 - sims[i], 4)} for i in order]
         if self.collection is None or self.count() == 0:
             return []
         n = min(max(1, int(k)), self.count())
@@ -196,6 +230,9 @@ class VectorStore:
         return sorted(hits, key=lambda x: -x["score"])
 
     def get_all(self):
+        if self.backend == "tfidf":
+            return [{**{f: c[f] for f in ("id", "source", "title", "text")}, "score": 1.0}
+                    for c in self.chunks]
         if self.collection is None or self.count() == 0:
             return []
         res = self.collection.get(include=["metadatas", "documents"])
@@ -256,7 +293,8 @@ class KnowledgeAgent:
         hits = self.store.search(query, k=3)
         unknown, words = self.store.unsupported_terms(query)
         covered = 1 - len(unknown) / max(len(words), 1)
-        if not hits or hits[0]["score"] < self.MIN_SCORE or covered < self.MIN_COVERAGE:
+        min_score = getattr(self.store, "min_score", self.MIN_SCORE)
+        if not hits or hits[0]["score"] < min_score or covered < self.MIN_COVERAGE:
             return {
                 "answer": NO_INFO,
                 "sources": [],
@@ -267,7 +305,7 @@ class KnowledgeAgent:
 
         used = [
             h for h in hits
-            if h["score"] >= max(self.MIN_SCORE, hits[0]["score"] * 0.65)
+            if h["score"] >= max(min_score, hits[0]["score"] * 0.65)
             and h["source"] == hits[0]["source"]
         ][:3]
         if not used:
