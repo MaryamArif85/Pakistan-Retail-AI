@@ -7,3 +7,5 @@ chromadb
 groq
 python-dotenv
 pytest
+flask
+tokenizers<0.21
