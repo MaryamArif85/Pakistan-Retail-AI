@@ -110,14 +110,21 @@
       }
     }
 
-    lines.forEach((raw) => {
-      const line = raw.trim();
+    lines.forEach((raw, idx) => {
+      let line = raw.trim();
       if (!line) {
-        flushList();
         return;
       }
+      if (/^\|.*\|$/.test(line)) {
+        if (/^[|\s:\-]+$/.test(line)) return;
+        const next = (lines[idx + 1] || "").trim();
+        if (/^[|\s:\-]+$/.test(next)) return;
+        const cells = line.slice(1, -1).split("|").map((c) => c.trim()).filter(Boolean);
+        if (!cells.length) return;
+        line = "- **" + cells[0] + "**: " + cells.slice(1).join(" \u00b7 ");
+      }
       const bulletMatch = line.match(/^[-*•]\s+(.*)$/);
-      const numMatch = line.match(/^\d+\.\s+(.*)$/);
+      const numMatch = line.match(/^(\d+)\.\s+(.*)$/);
       if (bulletMatch) {
         if (listType !== "ul") {
           flushList();
@@ -131,10 +138,11 @@
         if (listType !== "ol") {
           flushList();
           listEl = document.createElement("ol");
+          listEl.start = parseInt(numMatch[1], 10) || 1;
           listType = "ol";
         }
         const li = document.createElement("li");
-        appendSafeInline(li, numMatch[1]);
+        appendSafeInline(li, numMatch[2]);
         listEl.appendChild(li);
       } else {
         flushList();
@@ -151,6 +159,13 @@
   const exampleChips = document.getElementById("exampleChips");
   const chatThread = document.getElementById("chatThread");
   const chatEmpty = document.getElementById("chatEmpty");
+  const clearChatBtn = document.getElementById("clearChatBtn");
+  if (clearChatBtn) clearChatBtn.addEventListener("click", () => {
+    if (isLoading) return;
+    chatThread.replaceChildren(chatEmpty);
+    chatEmpty.hidden = false;
+    questionInput.focus();
+  });
   const chatForm = document.getElementById("chatForm");
   const questionInput = document.getElementById("questionInput");
   const sendBtn = document.getElementById("sendBtn");
@@ -224,7 +239,7 @@
     } else if (data.mode === "ai") {
       badges.appendChild(el("span", "badge badge-ai", "AI answer"));
     } else {
-      badges.appendChild(el("span", "badge badge-offline", "Offline answer"));
+      badges.appendChild(el("span", "badge badge-offline", data.fallback_reason ? "Fallback answer" : "Offline answer"));
     }
     if (data.cached) {
       badges.appendChild(el("span", "badge badge-cached", "Cached"));
@@ -370,7 +385,7 @@
         { label: "Top Product", value: s.top_product, sub: formatPKR(s.top_product_revenue) + " net revenue" },
         { label: "Most Defect Complaints", value: s.top_defect_product, sub: s.top_defect_count + " complaints · " + s.top_defect_rate + " / 100 orders" },
         { label: "Avg Order Value", value: formatPKR(s.avg_order_value), sub: "Return " + s.return_rate_pct + "% · Cancel " + s.cancel_rate_pct + "%" },
-        { label: "Reviews & KB Chunks", value: s.total_reviews.toLocaleString() + " reviews", sub: s.kb_chunks + " policy chunks in ChromaDB" }
+        { label: "Reviews & KB Chunks", value: s.total_reviews.toLocaleString() + " reviews", sub: s.kb_chunks + " policy chunks in " + (s.kb_backend === "tfidf" ? "TF-IDF index" : "ChromaDB") }
       ];
 
       const kpiGrid = document.getElementById("kpiGrid");

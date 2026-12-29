@@ -461,7 +461,7 @@ class ManagerAgent:
                 question,
                 findings_text,
                 allowed_chunk_ids=allowed_ids,
-                max_completion_tokens=550,
+                max_completion_tokens=900,
             )
             calls_used += synth_res.calls
             tokens["prompt"] += synth_res.prompt_tokens
