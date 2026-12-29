@@ -2,8 +2,8 @@
 
 Sales analytics, review classification, ChromaDB policy RAG, and a five-agent system for a Pakistan retail dataset (5 cities, PKR, 6 months).
 
-**Live demo:** <!-- TODO: paste Vercel URL --> _coming soon_
-**Repository:** <!-- TODO: paste GitHub repo URL --> _coming soon_
+**Live demo:** https://pakistan-retail-ai.vercel.app/
+**Repository:** https://github.com/MaryamArif85/Pakistan-Retail-AI
 
 
 ## Dataset & Assignment
