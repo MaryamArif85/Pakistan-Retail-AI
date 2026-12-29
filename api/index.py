@@ -3,7 +3,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app import app as flask_app
+from app import app as _flask_app
 
 class RestorePath:
     def __init__(self, wsgi_app):
@@ -17,4 +17,5 @@ class RestorePath:
             environ["QUERY_STRING"] = urlencode(rest)
         return self.wsgi_app(environ, start_response)
 
-app = RestorePath(flask_app)
+app = RestorePath(_flask_app)
+del _flask_app
