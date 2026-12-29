@@ -309,11 +309,3 @@ if __name__ == "__main__":
     import os
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=False)
-@app.get("/api/index")
-@app.get("/api/index.py")
-def _vercel_debug():
-    from flask import request as _r
-    return {"path": _r.path, "full_path": _r.full_path,
-            "headers": {k: v for k, v in _r.headers.items()
-                        if "vercel" in k.lower() or "forward" in k.lower()
-                        or "matched" in k.lower() or "original" in k.lower()}}
