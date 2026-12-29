@@ -1,0 +1,9 @@
+pandas
+numpy
+scikit-learn
+matplotlib
+streamlit
+chromadb
+groq
+python-dotenv
+pytest

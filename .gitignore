@@ -1,0 +1,24 @@
+# Secrets and environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Runtime caches and logs
+outputs/errors.log
+outputs/llm_cache.json
+outputs/chromadb/
+outputs/vectors.db
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

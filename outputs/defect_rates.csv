@@ -1,0 +1,13 @@
+product_name,reviews,defects,completed_orders,defects_per_100_orders,defect_share_of_reviews_pct
+Earbuds,112,37,394,9.39,33.04
+Headphones,118,22,391,5.63,18.64
+Mouse,97,20,366,5.46,20.62
+Speaker,91,14,360,3.89,15.38
+Cooler,99,14,374,3.74,14.14
+Lamp,106,13,358,3.63,12.26
+Blender,103,13,366,3.55,12.62
+Kettle,109,13,376,3.46,11.93
+Air Fryer,88,12,372,3.23,13.64
+Keyboard,93,11,400,2.75,11.83
+Webcam,79,8,371,2.16,10.13
+Fan,105,7,377,1.86,6.67

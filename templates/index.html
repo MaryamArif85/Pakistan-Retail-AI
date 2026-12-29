@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Retail AI Assistant</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script>
+    (function(){
+      try {
+        var saved = localStorage.getItem('retail-ai-theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch(e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">RA</div>
+        <div>
+          <h1 class="brand-title">Retail AI Assistant</h1>
+          <p class="brand-subtitle">Pakistan Retail · Sales, Reviews &amp; Cited Policy RAG</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="status-pill {{ 'status-ai' if ai_configured else 'status-offline' }}" id="aiStatusPill" title="Active model: {{ model_name }}">
+          <span class="status-dot" aria-hidden="true"></span>
+          {{ 'Groq Ready' if ai_configured else 'Offline Mode' }}
+        </span>
+        <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle dark mode" title="Toggle light/dark mode">
+          <span id="themeIcon" aria-hidden="true">☾</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="container tab-bar" role="tablist" aria-label="Main views">
+      <button type="button" role="tab" id="tab-chat" class="tab-btn active" aria-selected="true" aria-controls="panel-chat" data-tab="chat">Chat</button>
+      <button type="button" role="tab" id="tab-dashboard" class="tab-btn" aria-selected="false" aria-controls="panel-dashboard" data-tab="dashboard" tabindex="-1">Dashboard</button>
+      <button type="button" role="tab" id="tab-reviews" class="tab-btn" aria-selected="false" aria-controls="panel-reviews" data-tab="reviews" tabindex="-1">Reviews</button>
+    </nav>
+  </header>
+
+  <main class="container main-content">
+    {% if startup_error %}
+    <div class="alert alert-error" role="alert">{{ startup_error }}</div>
+    {% endif %}
+
+    <!-- CHAT TAB -->
+    <section id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" class="tab-panel active">
+      <div class="card chips-card">
+        <p class="section-label">Try an example question</p>
+        <div class="chip-grid" id="exampleChips"></div>
+      </div>
+
+      <div class="chat-thread" id="chatThread" aria-live="polite" aria-label="Conversation">
+        <div class="empty-state" id="chatEmpty">
+          <div class="empty-icon" aria-hidden="true">💬</div>
+          <h2>Ask anything about the business</h2>
+          <p>Query verified sales figures, review defects, company policy rules with citations, or multi-agent recommendations.</p>
+        </div>
+      </div>
+
+      <form class="composer card" id="chatForm" novalidate>
+        <label for="questionInput" class="sr-only">Ask a question about sales, reviews, or policies</label>
+        <div class="composer-row">
+          <input
+            type="text"
+            id="questionInput"
+            class="text-input"
+            placeholder="Ask about sales, reviews, or policies…"
+            maxlength="{{ max_len }}"
+            autocomplete="off"
+          >
+          <button type="submit" id="sendBtn" class="btn btn-primary">Send</button>
+        </div>
+        <div class="composer-meta">
+          <span id="inputHint">Press Enter to send · Max {{ max_len }} characters</span>
+          <span id="charCount">0/{{ max_len }}</span>
+        </div>
+        <div class="composer-error" id="composerError" role="alert" hidden></div>
+      </form>
+    </section>
+
+    <!-- DASHBOARD TAB -->
+    <section id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" class="tab-panel" hidden>
+      <div id="dashboardError" class="alert alert-error" role="alert" hidden></div>
+      <div id="dashboardLoading" class="loading-box">Loading dashboard metrics…</div>
+      <div id="dashboardContent" hidden>
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="card section-card">
+          <div class="card-header-row">
+            <h2>Review Classification Breakdown</h2>
+            <span class="meta-note" id="accuracyNote"></span>
+          </div>
+          <div class="category-bars" id="categoryBars"></div>
+        </div>
+
+        <div class="card section-card">
+          <h2>Product Investigation Priorities</h2>
+          <p class="section-sub">Equal weight on normalized net revenue, defect rate (per 100 completed orders), and return rate.</p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Product</th>
+                  <th class="num">Net Revenue</th>
+                  <th class="num">Defects</th>
+                  <th class="num">Defects / 100</th>
+                  <th class="num">Return Rate</th>
+                  <th class="num">Score</th>
+                </tr>
+              </thead>
+              <tbody id="priorityBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card section-card">
+          <h2>Visualizations</h2>
+          <p class="section-sub">Tap any chart to expand it.</p>
+          <div class="charts-grid" id="chartsGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REVIEWS TAB -->
+    <section id="panel-reviews" role="tabpanel" aria-labelledby="tab-reviews" class="tab-panel" hidden>
+      <div class="card filter-card">
+        <div class="filter-grid">
+          <div class="field">
+            <label for="filterCategory">Category</label>
+            <select id="filterCategory" class="select-input">
+              <option value="All">All categories</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filterProduct">Product</label>
+            <select id="filterProduct" class="select-input">
+              <option value="All">All products</option>
+            </select>
+          </div>
+          <div class="field field-search">
+            <label for="filterSearch">Search text</label>
+            <input type="search" id="filterSearch" class="text-input" placeholder="e.g. cracked, refund, late…">
+          </div>
+          <div class="filter-actions">
+            <button type="button" id="resetFiltersBtn" class="btn btn-secondary">Reset</button>
+            <a id="downloadCsvBtn" class="btn btn-primary" href="/api/reviews/download">Download CSV</a>
+          </div>
+        </div>
+        <div class="reviews-summary" id="reviewsSummary">Loading reviews…</div>
+      </div>
+
+      <div id="reviewsError" class="alert alert-error" role="alert" hidden></div>
+      <div id="reviewsEmpty" class="empty-state card" hidden>
+        <div class="empty-icon" aria-hidden="true">🔍</div>
+        <h2>No matching reviews</h2>
+        <p>Try clearing the search box or choosing another category or product.</p>
+      </div>
+
+      <div class="card reviews-table-card" id="reviewsTableWrap" hidden>
+        <div class="table-wrap desktop-only">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Product</th>
+                <th>City</th>
+                <th>Category</th>
+                <th>Review Text</th>
+                <th>Method</th>
+              </tr>
+            </thead>
+            <tbody id="reviewsBody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-only review-card-list" id="reviewsCards"></div>
+      </div>
+
+      <div class="pagination" id="reviewsPagination" hidden>
+        <button type="button" id="prevPageBtn" class="btn btn-secondary">Previous</button>
+        <span id="pageIndicator" class="page-indicator">Page 1 of 1</span>
+        <button type="button" id="nextPageBtn" class="btn btn-secondary">Next</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="chartModal" role="dialog" aria-modal="true" aria-labelledby="chartModalTitle" hidden>
+    <div class="modal-dialog card">
+      <div class="modal-header">
+        <h3 id="chartModalTitle">Chart</h3>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close chart preview">✕</button>
+      </div>
+      <img id="chartModalImg" src="" alt="" class="modal-img">
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
