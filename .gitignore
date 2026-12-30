@@ -22,3 +22,8 @@ outputs/vectors.db
 Thumbs.db
 .vscode/
 .idea/
+
+.vercel/
+.env
+.env.local
+!.env.example
